@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Amadeus GDS Terminal Simulator - Made by NITIN JOSHI</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --border: #232c3d;
+    --text: #d6e2f0;
+    --muted: #7c8da6;
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --cyan: #38bdf8;
+    --red: #f87171;
+    --prompt: #22d3ee;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Courier New", Consolas, Monaco, monospace;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Boot Splash Screen */
+  #splash {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: radial-gradient(circle at center, #111c2d 0%, #070a0f 75%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    transition: opacity 0.45s ease, visibility 0.45s ease;
+  }
+  #splash.hide {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .splash-title {
+    font-size: clamp(20px, 3.8vw, 34px);
+    font-weight: bold;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    text-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+    margin-bottom: 14px;
+  }
+  .splash-author {
+    font-size: clamp(16px, 2.6vw, 24px);
+    font-weight: bold;
+    letter-spacing: 2.5px;
+    color: var(--green);
+    text-shadow: 0 0 14px rgba(74, 222, 128, 0.4);
+    margin-bottom: 28px;
+  }
+  .splash-progress-wrap {
+    width: min(360px, 85vw);
+    height: 6px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+  .splash-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--cyan), var(--green));
+    box-shadow: 0 0 12px rgba(74, 222, 128, 0.6);
+    animation: loadBar 2.8s linear forwards;
+  }
+  @keyframes loadBar {
+    from { width: 0%; }
+    to { width: 100%; }
+  }
+  .splash-btn {
+    background: linear-gradient(135deg, #0ea5e9, #22c55e);
+    color: #04130a;
+    border: none;
+    padding: 10px 26px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .splash-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 0 24px rgba(74, 222, 128, 0.5);
+  }
+
+  /* Clean Top Status Bar */
+  .topbar {
+    background: #0f172a;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .topbar-left, .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    background: #1e293b;
+    border: 1px solid #334155;
+    padding: 2px 8px;
+    border-radius: 4px;
+    color: var(--cyan);
+    font-weight: bold;
+  }
+  .badge.usd { color: var(--green); border-color: #166534; }
+  .badge.author {
+    color: #0b0e14;
+    background: linear-gradient(90deg, #38bdf8, #4ade80);
+    border: none;
+    letter-spacing: 0.6px;
+  }
+  .badge.pnr { color: var(--amber); border-color: #92400e; }
+  .badge.tst { color: var(--green); border-color: #166534; }
+  .btn-clear {
+    background: #1e293b;
+    color: var(--text);
+    border: 1px solid #334155;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: bold;
+  }
+  .btn-clear:hover { background: #334155; }
+
+  /* Full-Width Terminal Layout (No Sidebar) */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .screen {
+    flex: 1;
+    padding: 14px 16px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 13.5px;
+    line-height: 1.48;
+  }
+  .entry { margin-bottom: 12px; }
+  .cmd-echo { color: var(--prompt); font-weight: bold; margin-bottom: 3px; }
+  .out-default { color: var(--text); }
+  .out-green { color: var(--green); }
+  .out-amber { color: var(--amber); }
+  .out-cyan { color: var(--cyan); }
+  .out-red { color: var(--red); }
+
+  /* Input Bar */
+  .input-bar {
+    display: flex;
+    align-items: center;
+    background: #0d121c;
+    border-top: 1px solid var(--border);
+    padding: 9px 14px;
+    gap: 8px;
+  }
+  .prompt-symbol {
+    color: var(--green);
+    font-weight: bold;
+    font-size: 15px;
+    user-select: none;
+  }
+  #cmdInput {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .btn-send {
+    background: #16a34a;
+    color: #052e16;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-weight: bold;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn-send:hover { background: #22c55e; }
+</style>
+</head>
+<body>
+
+<!-- Full-Screen Boot Splash Screen -->
+<div id="splash">
+  <div class="splash-title">AMADEUS GDS TERMINAL SIMULATOR</div>
+  <div class="splash-author">made by NITIN JOSHI</div>
+  <div class="splash-progress-wrap">
+    <div class="splash-progress-bar"></div>
+  </div>
+  <button class="splash-btn" onclick="launchSimulator()">LAUNCH SIMULATOR</button>
+</div>
+
+<!-- Clean Top Status Bar -->
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="badge">DEL1A0980</span>
+    <span class="badge">9999AA/SU</span>
+    <span class="badge usd">CURRENCY: USD</span>
+  </div>
+  <div class="topbar-right">
+    <span class="badge author">MADE BY NITIN JOSHI</span>
+    <span id="statusPnr" class="badge pnr">PNR: NEW</span>
+    <span id="statusTst" class="badge tst" style="display:none;">TST: ACTIVE</span>
+    <span id="clock" style="color:var(--muted);">--:--:-- IST</span>
+    <button class="btn-clear" onclick="runCommand('CL')">CLEAR</button>
+  </div>
+</div>
+
+<!-- Full-Width Terminal -->
+<div class="main">
+  <div id="screen" class="screen"></div>
+  <form class="input-bar" onsubmit="handleSubmit(event)">
+    <span class="prompt-symbol">&gt;</span>
+    <input id="cmdInput" type="text" autocomplete="off" autofocus placeholder="Enter Amadeus command (e.g. AN10JANSEABZN or HELP)" />
+    <button type="submit" class="btn-send">SEND</button>
+  </form>
+</div>
+
+<script>
+// Splash Screen Launch Control (~2.8s auto-launch)
+let splashLaunched = false;
+function launchSimulator() {
+  if (splashLaunched) return;
+  splashLaunched = true;
+  const splash = document.getElementById("splash");
+  if (splash) splash.classList.add("hide");
+  setTimeout(() => {
+    const inp = document.getElementById("cmdInput");
+    if (inp) inp.focus();
+  }, 150);
+}
+window.addEventListener("load", () => {
+  setTimeout(launchSimulator, 2800);
+});
+
+// Global Airport & City Database
+const AIRPORTS = {
+  // US & Canada
+  SEA: "SEATTLE/TACOMA", BZN: "BOZEMAN/YELLOWSTONE", JFK: "NEW YORK/JOHN F KENNEDY",
+  EWR: "NEWARK LIBERTY", LGA: "NEW YORK/LA GUARDIA", LAX: "LOS ANGELES INTL",
+  SFO: "SAN FRANCISCO INTL", ORD: "CHICAGO/OHARE", ATL: "ATLANTA/HARTSFIELD",
+  DFW: "DALLAS/FORT WORTH", MIA: "MIAMI INTL", BOS: "BOSTON/LOGAN",
+  IAD: "WASHINGTON/DULLES", DEN: "DENVER INTL", LAS: "LAS VEGAS/HARRY REID",
+  MCO: "ORLANDO INTL", CLT: "CHARLOTTE", PHX: "PHOENIX/SKY HARBOR",
+  IAH: "HOUSTON/INTERCONTINENTAL", PDX: "PORTLAND", SLC: "SALT LAKE CITY",
+  YYZ: "TORONTO/PEARSON", YVR: "VANCOUVER INTL",
+  // India
+  DEL: "DELHI/INDIRA GANDHI", BOM: "MUMBAI/CHHATRAPATI SHIVAJI", BLR: "BENGALURU",
+  MAA: "CHENNAI", HYD: "HYDERABAD", CCU: "KOLKATA", COK: "KOCHI",
+  AMD: "AHMEDABAD", PNQ: "PUNE", GOI: "GOA", JAI: "JAIPUR", LKO: "LUCKNOW",
+  // Europe, Middle East, Asia-Pacific
+  LHR: "LONDON/HEATHROW", LGW: "LONDON/GATWICK", CDG: "PARIS/CH DE GAULLE",
+  FRA: "FRANKFURT", AMS: "AMSTERDAM/SCHIPHOL", ZRH: "ZURICH", MAD: "MADRID",
+  BCN: "BARCELONA", FCO: "ROME/FIUMICINO", MUC: "MUNICH", IST: "ISTANBUL",
+  DXB: "DUBAI INTL", AUH: "ABU DHABI", DOH: "DOHA/HAMAD", SIN: "SINGAPORE/CHANGI",
+  BKK: "BANGKOK", KUL: "KUALA LUMPUR", HKG: "HONG KONG", NRT: "TOKYO/NARITA",
+  HND: "TOKYO/HANEDA", ICN: "SEOUL/INCHEON", SYD: "SYDNEY", MEL: "MELBOURNE"
+};
+
+const AIRLINES = {
+  AA: "AMERICAN AIRLINES", DL: "DELTA AIR LINES", UA: "UNITED AIRLINES",
+  AS: "ALASKA AIRLINES", B6: "JETBLUE AIRWAYS", WN: "SOUTHWEST AIRLINES",
+  EK: "EMIRATES", EY: "ETIHAD AIRWAYS", QR: "QATAR AIRWAYS",
+  LH: "LUFTHANSA", KL: "KLM ROYAL DUTCH", BA: "BRITISH AIRWAYS", AF: "AIR FRANCE",
+  AI: "AIR INDIA", "6E": "INDIGO", UK: "VISTARA", SG: "SPICEJET", QP: "AKASA AIR",
+  SQ: "SINGAPORE AIRLINES", TG: "THAI AIRWAYS", TK: "TURKISH AIRLINES"
+};
+
+const CABIN_RBDS = { F: "F4 A2", C: "J4 C4 D2 I2 Z1", W: "W4 S4 T2", Y: "Y9 B9 M9 H7 Q4 L2" };
+const CABIN_NAMES = { F: "FIRST CLASS", C: "BUSINESS CLASS", W: "PREMIUM ECONOMY", Y: "ECONOMY CLASS" };
+const INDIA_CODES = new Set(["DEL","BOM","BLR","MAA","HYD","CCU","COK","AMD","PNQ","GOI","JAI","LKO"]);
+const US_CODES = new Set(["SEA","BZN","JFK","EWR","LGA","LAX","SFO","ORD","ATL","DFW","MIA","BOS","IAD","DEN","LAS","MCO","CLT","PHX","IAH","PDX","SLC"]);
+
+// Airline Alliances for Interline / Validating Carrier Check
+const ALLIANCES = {
+  STAR: new Set(["AI", "UA", "LH", "TK", "SQ", "TG", "AC", "NH", "OS", "LX"]),
+  ONEWORLD: new Set(["AA", "BA", "QR", "CX", "IB", "AY", "JL", "QF", "AS"]),
+  SKYTEAM: new Set(["DL", "AF", "KL", "KE", "MU", "SV"])
+};
+
+function checkCarriersCompatible(segments) {
+  const uniqueCarriers = [...new Set(segments.map(s => s.carrier))];
+  if (uniqueCarriers.length <= 1) return { ok: true, carriers: uniqueCarriers };
+  for (const allianceSet of Object.values(ALLIANCES)) {
+    if (uniqueCarriers.every(c => allianceSet.has(c))) {
+      return { ok: true, carriers: uniqueCarriers };
+    }
+  }
+  return { ok: false, carriers: uniqueCarriers };
+}
+
+const state = {
+  history: [], histIdx: -1,
+  pager: { pages: [], page: 0, type: "" },
+  lastAvailability: { out: [], ret: [], isRoundTrip: false, dateOut: "", dateRet: "", orig: "", dest: "", cabin: null, carrier: [] },
+  fxdOptions: [],
+  pnr: createEmptyPNR(),
+  savedPNRs: {}
+};
+
+function createEmptyPNR() {
+  return { locator: null, names: [], segments: [], contacts: [], emails: [], tk: null, ssr: [], osi: [], remarks: [], rf: null, tst: null, tsts: [] };
+}
+
+// Pre-seeded DEMO12 PNR
+state.savedPNRs["DEMO12"] = {
+  locator: "DEMO12",
+  names: ["1.SMITH/JOHN MR"],
+  segments: [
+    { carrier: "AA", flight: "118", cls: "C", date: "10JAN", dow: "6", route: "SEAJFK", status: "HK1", dep: "0800", arr: "1625", eqp: "32B", stops: 0 },
+    { carrier: "AA", flight: "119", cls: "C", date: "15JAN", dow: "4", route: "JFKSEA", status: "HK1", dep: "1830", arr: "2150", eqp: "32B", stops: 0 }
+  ],
+  contacts: ["SEA 2065550199"],
+  emails: ["JOHN@EXAMPLE.COM"],
+  tk: "OK17DEC/DEL1A0980",
+  ssr: ["VGML AA HK1/S2-3"],
+  osi: ["AA VIP PASSENGER"],
+  remarks: ["PAX PREFERS AISLE SEAT"],
+  rf: "JOHN",
+  tst: { base: 1456, tax: 204, total: 1660, currency: "USD", fareBasis: "CLOWUS" },
+  tsts: [{ id: "TST00001", segTag: "S1,S2", carrier: "AA", base: 1456, tax: 204, total: 1660, currency: "USD", fareBasis: "CLOWUS" }]
+};
+
+function updateClock() {
+  document.getElementById("clock").textContent =
+    new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }) + " IST";
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+function updateBadges() {
+  document.getElementById("statusPnr").textContent = "PNR: " + (state.pnr.locator || "NEW");
+  document.getElementById("statusTst").style.display = (state.pnr.tst || (state.pnr.tsts && state.pnr.tsts.length)) ? "inline-block" : "none";
+}
+
+function printOutput(cmd, text, cls = "out-default") {
+  const screen = document.getElementById("screen");
+  const entry = document.createElement("div");
+  entry.className = "entry";
+  if (cmd !== null) {
+    const c = document.createElement("div");
+    c.className = "cmd-echo";
+    c.textContent = "> " + cmd;
+    entry.appendChild(c);
+  }
+  const o = document.createElement("div");
+  o.className = cls;
+  o.textContent = text;
+  entry.appendChild(o);
+  screen.appendChild(entry);
+  screen.scrollTop = screen.scrollHeight;
+}
+
+// Page-based pagination (zero repeats)
+function setPages(pages, type = "GENERIC") {
+  state.pager = { pages, page: 0, type };
+  return renderPage(0);
+}
+
+function setLinePager(lines, type = "GENERIC", pageSize = 18) {
+  const pages = [];
+  for (let i = 0; i < lines.length; i += pageSize) {
+    pages.push(lines.slice(i, i + pageSize));
+  }
+  return setPages(pages, type);
+}
+
+function renderPage(page) {
+  const p = state.pager;
+  if (!p.pages.length) return "NO MORE DATA";
+  const maxPage = p.pages.length - 1;
+  p.page = Math.max(0, Math.min(page, maxPage));
+  const body = p.pages[p.page].join("\n");
+  return body + (maxPage > 0 ? `\n\nPAGE ${p.page + 1}/${maxPage + 1}  --  USE MD (NEXT) / MU (PREV)` : "");
+}
+
+function pickCarriers(orig, dest, filterCarriers) {
+  if (filterCarriers && filterCarriers.length) return filterCarriers;
+  if (US_CODES.has(orig) && US_CODES.has(dest)) return ["DL", "AS", "AA", "UA", "B6"];
+  if (INDIA_CODES.has(orig) && INDIA_CODES.has(dest)) return ["AI", "6E", "UK", "QP", "SG"];
+  return ["EK", "AA", "DL", "LH", "QR", "BA", "AI"];
+}
+
+function pickHubs(orig, dest) {
+  let hubs = [];
+  if (US_CODES.has(orig) && US_CODES.has(dest)) hubs = ["DEN", "ORD", "DFW", "ATL", "SLC", "PHX"];
+  else if (INDIA_CODES.has(orig) && INDIA_CODES.has(dest)) hubs = ["DEL", "BOM", "BLR", "HYD", "MAA"];
+  else hubs = ["DXB", "FRA", "LHR", "DOH", "AMS", "IST"];
+  return hubs.filter(h => h !== orig && h !== dest);
+}
+
+function padTime(totalMins) {
+  const m = ((totalMins % 1440) + 1440) % 1440;
+  return String(Math.floor(m / 60)).padStart(2, "0") + String(m % 60).padStart(2, "0");
+}
+
+// Generates 18 UNIQUE flight options (3 pages of 6) with direct & 2-line connecting itineraries
+function generateFlights(orig, dest, date, filterCarriers, directOnly, cabinFilter, startIdx = 1) {
+  const carriers = pickCarriers(orig, dest, filterCarriers);
+  const hubs = pickHubs(orig, dest);
+  const rbdDisplay = cabinFilter ? CABIN_RBDS[cabinFilter] : "J4 C4 D2 Y9 B9 M9 H7 Q4 L2";
+  const eqps = ["32N", "738", "321", "739", "320", "77W", "789", "359", "E75"];
+  const options = [];
+  const totalCount = 18;
+
+  for (let i = 0; i < totalCount; i++) {
+    const idx = startIdx + i;
+    const carrier = carriers[i % carriers.length];
+    const isConnecting = !directOnly && (i % 3 !== 0);
+    const baseDep = 330 + i * 55;
+    const fltNum1 = String(100 + ((orig.charCodeAt(0) * 7 + dest.charCodeAt(1) * 3 + i * 37) % 850));
+    const eqp1 = eqps[i % eqps.length];
+
+    if (!isConnecting) {
+      const durMins = 135 + (i % 4) * 15;
+      const dep = padTime(baseDep);
+      const arr = padTime(baseDep + durMins);
+      const durStr = `${Math.floor(durMins / 60)}:${String(durMins % 60).padStart(2, "0")}`;
+      const lineStr = `${String(idx).padStart(2, " ")}   ${carrier} ${fltNum1.padEnd(4)} ${rbdDisplay.padEnd(26)} ${orig}${dest} ${dep}   ${arr}  E0/${eqp1}  ${durStr}`;
+      options.push({
+        idx, isConnecting: false, lines: [lineStr],
+        legs: [{ carrier, flight: fltNum1, orig, dest, date, dow: "6", dep, arr, eqp: eqp1, stops: 0 }]
+      });
+    } else {
+      const hub = hubs[i % hubs.length];
+      const eqp2 = eqps[(i + 3) % eqps.length];
+      const fltNum2 = String(200 + ((hub.charCodeAt(0) * 5 + dest.charCodeAt(0) * 3 + i * 43) % 750));
+      const leg1Dur = 110 + (i % 3) * 20;
+      const layover = 55 + (i % 3) * 20;
+      const leg2Dur = 105 + (i % 3) * 15;
+      const dep1 = padTime(baseDep);
+      const arr1 = padTime(baseDep + leg1Dur);
+      const dep2 = padTime(baseDep + leg1Dur + layover);
+      const arr2 = padTime(baseDep + leg1Dur + layover + leg2Dur);
+      const line1 = `${String(idx).padStart(2, " ")}   ${carrier} ${fltNum1.padEnd(4)} ${rbdDisplay.padEnd(26)} ${orig}${hub} ${dep1}   ${arr1}  E0/${eqp1}`;
+      const line2 = `     ${carrier} ${fltNum2.padEnd(4)} ${rbdDisplay.padEnd(26)} ${hub}${dest} ${dep2}   ${arr2}  E0/${eqp2}  CONN/${hub}`;
+      options.push({
+        idx, isConnecting: true, hub, lines: [line1, line2],
+        legs: [
+          { carrier, flight: fltNum1, orig, dest: hub, date, dow: "6", dep: dep1, arr: arr1, eqp: eqp1, stops: 0 },
+          { carrier, flight: fltNum2, orig: hub, dest, date, dow: "6", dep: dep2, arr: arr2, eqp: eqp2, stops: 0 }
+        ]
+      });
+    }
+  }
+  return options;
+}
+
+function formatAvailabilityPages(anObj) {
+  const { orig, dest, dateOut, dateRet, isRoundTrip, out, ret, cabin, carrier } = anObj;
+  const oName = AIRPORTS[orig] || `${orig} INTL AIRPORT`;
+  const dName = AIRPORTS[dest] || `${dest} INTL AIRPORT`;
+  const tags = [];
+  if (carrier && carrier.length) tags.push(`AIRLINE:${carrier.join(",")}`);
+  if (cabin) tags.push(`CABIN:${CABIN_NAMES[cabin]}`);
+  const tagStr = tags.length ? `  [${tags.join(" | ")}]` : "";
+  const pages = [];
+  const perPage = 6;
+
+  if (!isRoundTrip) {
+    for (let i = 0; i < out.length; i += perPage) {
+      const slice = out.slice(i, i + perPage);
+      const lines = [`** AMADEUS AVAILABILITY - AN ** ${dest} ${dName}  ${dateOut} 0000${tagStr}`];
+      slice.forEach(opt => opt.lines.forEach(l => lines.push(l)));
+      pages.push(lines);
+    }
+  } else {
+    const numPages = Math.max(Math.ceil(out.length / perPage), Math.ceil(ret.length / perPage));
+    for (let p = 0; p < numPages; p++) {
+      const lines = [`** AMADEUS AVAILABILITY - AN ** ${dest} ${dName}  ${dateOut} 0000${tagStr}`];
+      out.slice(p * perPage, (p + 1) * perPage).forEach(opt => opt.lines.forEach(l => lines.push(l)));
+      lines.push("", `** RETURN AVAILABILITY - AN ** ${orig} ${oName}  ${dateRet} 0000${tagStr}`);
+      ret.slice(p * perPage, (p + 1) * perPage).forEach(opt => opt.lines.forEach(l => lines.push(l)));
+      pages.push(lines);
+    }
+  }
+  return setPages(pages, "AN");
+}
+
+function formatPNR() {
+  const p = state.pnr;
+  const lines = [p.locator ? `RP/DEL1A0980/DEL1A0980            AA/SU  19DEC26/1433Z   ${p.locator}` : `RP/DEL1A0980/DEL1A0980            (NEW PNR - NOT SAVED)`];
+  if (p.tst) lines.push(`--- TST ACTIVE (USD ${p.tst.total.toLocaleString("en-US")}.00) ---`);
+  let ln = 1;
+  p.names.forEach(n => { lines.push(`  ${ln}.${n.replace(/^\d+\./, "")}`); ln++; });
+  p.segments.forEach((s, i) => {
+    s._segNum = i + 1;
+    s._line = ln;
+    lines.push(`  ${ln++}  ${s.carrier} ${s.flight.padEnd(4)} ${s.cls} ${s.date} ${s.dow} ${s.route} ${s.status}  ${s.dep} ${s.arr}  *1A/E*  ${s.eqp}   [S${i + 1}]`);
+  });
+  p.contacts.forEach(c => lines.push(`  ${ln++} AP ${c}`));
+  p.emails.forEach(e => lines.push(`  ${ln++} APE-${e}`));
+  if (p.tk) lines.push(`  ${ln++} TK ${p.tk}`);
+  p.ssr.forEach(s => lines.push(`  ${ln++} SSR ${s}`));
+  p.osi.forEach(o => lines.push(`  ${ln++} OSI ${o}`));
+  p.remarks.forEach(r => lines.push(`  ${ln++} RM ${r}`));
+  return (p.names.length === 0 && p.segments.length === 0 && p.contacts.length === 0) ? "NO CURRENT PNR" : setLinePager(lines, "RT", 18);
+}
+
+function getSegmentBaseUSD(seg) {
+  const orig = seg.route.slice(0, 3), dest = seg.route.slice(3);
+  let base = (INDIA_CODES.has(orig) && INDIA_CODES.has(dest)) ? 85 : ((US_CODES.has(orig) && US_CODES.has(dest)) ? 260 : 690);
+  if (["F", "A"].includes(seg.cls)) base *= 4.2;
+  else if (["J", "C", "D", "I", "Z"].includes(seg.cls)) base *= 2.8;
+  else if (["W", "S", "T"].includes(seg.cls)) base *= 1.6;
+  else if (["L", "Q"].includes(seg.cls)) base *= 0.82;
+  if (seg.carrier === "EK" || seg.carrier === "QR") base *= 1.15;
+  return Math.round(base);
+}
+
+function calcFareUSD(segments) {
+  const base = segments.reduce((sum, s) => sum + getSegmentBaseUSD(s), 0);
+  const tax = Math.round(base * 0.14);
+  return { base, tax, total: base + tax, currency: "USD", fareBasis: `${segments[0]?.cls || "Y"}LOWUS` };
+}
+
+function parseSegmentSpec(spec, totalSegs) {
+  const raw = spec.replace(/^S/, "");
+  const chosen = new Set();
+  const parts = raw.split(",");
+  for (const part of parts) {
+    if (part.includes("-")) {
+      const [a, b] = part.split("-").map(n => parseInt(n, 10));
+      if (isNaN(a) || isNaN(b) || a < 1 || b < a || b > totalSegs) return null;
+      for (let i = a; i <= b; i++) chosen.add(i - 1);
+    } else {
+      const n = parseInt(part, 10);
+      if (isNaN(n) || n < 1 || n > totalSegs) return null;
+      chosen.add(n - 1);
+    }
+  }
+  return Array.from(chosen).sort((a, b) => a - b);
+}
+
+function formatFareOutput(cmdLabel, targetSegments, segLabel, store) {
+  if (!targetSegments.length) return "NO ITINERARY TO PRICE";
+  const fare = calcFareUSD(targetSegments);
+  const segTag = targetSegments.map(s => `S${s._segNum || "?"}`).join(",");
+  let tstId = null;
+  if (store) {
+    if (!state.pnr.tsts) state.pnr.tsts = [];
+    const existingIdx = state.pnr.tsts.findIndex(t => t.segTag === segTag);
+    const tstEntry = {
+      id: existingIdx >= 0 ? state.pnr.tsts[existingIdx].id : `TST0000${state.pnr.tsts.length + 1}`,
+      segTag,
+      carrier: [...new Set(targetSegments.map(s => s.carrier))].join(","),
+      ...fare
+    };
+    if (existingIdx >= 0) state.pnr.tsts[existingIdx] = tstEntry;
+    else state.pnr.tsts.push(tstEntry);
+    state.pnr.tst = tstEntry;
+    tstId = tstEntry.id;
+  }
+  updateBadges();
+  return [
+    `${cmdLabel}  -  FARES DISPLAY (USD)${segLabel ? "  [" + segLabel + "]" : ""}`,
+    `PASSENGER : ${state.pnr.names[0] || "1.ADT"}`,
+    `SEGMENTS  : ${targetSegments.map(s => `S${s._segNum || "?"} ${s.carrier}${s.flight}(${s.cls}) ${s.route}`).join(" | ")}`,
+    `BASE FARE : USD ${fare.base.toLocaleString("en-US")}.00`,
+    `TAXES/YQ  : USD ${fare.tax.toLocaleString("en-US")}.00`,
+    `TOTAL     : USD ${fare.total.toLocaleString("en-US")}.00`,
+    `FARE BASIS: ${fare.fareBasis}  |  LAST TKT DTE 20DEC26`,
+    store ? `${tstId} CREATED AND STORED IN USD. USE TQT TO VIEW.` : "TST NOT CREATED (INFORMATIVE PRICING)."
+  ].join("\n");
+}
+
+function findOptionByLine(lineNum) {
+  return [...state.lastAvailability.out, ...state.lastAvailability.ret].find(o => o.idx === lineNum) || null;
+}
+
+function pushOptionLegs(opt, cls, qty) {
+  opt.legs.forEach(leg => {
+    state.pnr.segments.push({
+      carrier: leg.carrier, flight: leg.flight, cls, date: leg.date, dow: leg.dow,
+      route: leg.orig + leg.dest, status: "HK" + qty, dep: leg.dep, arr: leg.arr, eqp: leg.eqp, stops: leg.stops
+    });
+  });
+}
+
+function handleSell(cmd) {
+  const body = cmd.slice(2).trim();
+  if (!state.lastAvailability.out.length) return "NO AVAILABILITY DISPLAYED. RUN AN FIRST.";
+  if (body.includes("*")) {
+    const [outPart, retPart] = body.split("*");
+    const m1 = outPart.match(/^(\d)([A-Z])(\d+)$/), m2 = retPart.match(/^(\d)?([A-Z])?(\d+)$/);
+    if (!m1 || !m2) return "FORMAT ERROR. USE SS1Y1*21 OR SS1C1*21";
+    const o1 = findOptionByLine(parseInt(m1[3], 10)), o2 = findOptionByLine(parseInt(m2[3], 10));
+    if (!o1 || !o2) return "INVALID LINE NUMBER IN AVAILABILITY";
+    pushOptionLegs(o1, m1[2], m1[1]);
+    pushOptionLegs(o2, m2[2] || m1[2], m2[1] || m1[1]);
+    return formatPNR();
+  }
+  if (body.includes("/")) {
+    const parts = body.split("/");
+    const m1 = parts[0].match(/^(\d)([A-Z])(\d+)$/);
+    if (!m1) return "FORMAT ERROR. USE SS1Y1/Y2";
+    const o1 = findOptionByLine(parseInt(m1[3], 10));
+    if (!o1) return "INVALID LINE NUMBER " + m1[3];
+    pushOptionLegs(o1, m1[2], m1[1]);
+    for (let i = 1; i < parts.length; i++) {
+      const mx = parts[i].match(/^([A-Z])?(\d+)$/);
+      if (!mx) return "INVALID CONNECTING SEGMENT: " + parts[i];
+      const ox = findOptionByLine(parseInt(mx[2], 10));
+      if (!ox) return "INVALID LINE NUMBER " + mx[2];
+      pushOptionLegs(ox, mx[1] || m1[2], m1[1]);
+    }
+    return formatPNR();
+  }
+  const m = body.match(/^(\d)([A-Z])(\d+)$/);
+  if (!m) return "FORMAT ERROR. USE SS1Y1 OR SS1C1";
+  const opt = findOptionByLine(parseInt(m[3], 10));
+  if (!opt) return "INVALID LINE NUMBER " + m[3];
+  pushOptionLegs(opt, m[2], m[1]);
+  return formatPNR();
+}
+
+function handlePricingCommand(cmd) {
+  const m = cmd.match(/^(FXP|FXX|FXR)(?:\/(S[0-9,\-]+))?$/);
+  if (!m) return null;
+  const type = m[1], segSpec = m[2] || null;
+  if (!state.pnr.segments.length) return { out: "NO ITINERARY TO PRICE", cls: "out-red" };
+
+  state.pnr.segments.forEach((s, i) => { s._segNum = i + 1; });
+
+  let targets = state.pnr.segments;
+  let segLabel = "";
+  if (segSpec) {
+    const idxs = parseSegmentSpec(segSpec, state.pnr.segments.length);
+    if (!idxs || !idxs.length) {
+      return { out: `INVALID SEGMENT SELECTOR /${segSpec} (PNR HAS ${state.pnr.segments.length} SEG)`, cls: "out-red" };
+    }
+    targets = idxs.map(i => state.pnr.segments[i]);
+    segLabel = segSpec;
+  }
+
+  // Mixed-carrier / non-interline check
+  const compat = checkCarriersCompatible(targets);
+  if (!compat.ok) {
+    const firstSeg = targets[0]._segNum;
+    const secondSeg = targets.find(s => s.carrier !== targets[0].carrier)._segNum;
+    return {
+      out: `NO INTERLINE AGREEMENT / MULTIPLE CARRIERS (${compat.carriers.join(", ")}) - USE SEGMENT PRICING (E.G. ${type}/S${firstSeg}, ${type}/S${secondSeg})`,
+      cls: "out-red"
+    };
+  }
+
+  if (type === "FXR") {
+    targets.forEach(s => { s.cls = "L"; });
+    return { out: formatFareOutput(`FXR${segSpec ? "/" + segSpec : ""} (REBOOKED TO LOWEST L-CLASS)`, targets, segLabel, true), cls: "out-green" };
+  }
+  if (type === "FXP") {
+    return { out: formatFareOutput(`FXP${segSpec ? "/" + segSpec : ""}`, targets, segLabel, true), cls: "out-green" };
+  }
+  return { out: formatFareOutput(`FXX${segSpec ? "/" + segSpec : ""}`, targets, segLabel, false), cls: "out-cyan" };
+}
+
+function handleCommand(raw) {
+  const cmd = raw.trim().toUpperCase();
+  if (!cmd) return;
+  if (cmd === "CL" || cmd === "CLS") { document.getElementById("screen").innerHTML = ""; return; }
+  let out = "", cls = "out-default";
+
+  if (cmd === "HELP" || cmd === "HE") {
+    out = setLinePager([
+      "=== AMADEUS GDS SIMULATOR - SUPPORTED COMMANDS ===",
+      "AN10JANSEABZN              - 18 unique flights (Direct + Connecting)",
+      "MD  |  MU                  - Next / Previous page (no repeats)",
+      "AN10JANSEABZN/FN           - Direct / Non-stop flights only",
+      "AN10JANSEABZN/KC           - Cabin filter (/KF, /KC, /KW, /KY)",
+      "AN10JANSEAJFK/AAA          - Airline filter (/AAA, /AEK, /ADL, /ATK, /ADL,UA)",
+      "AN10JANSEAJFK*15JAN/AAA    - Round-trip with filters",
+      "SS1Y1  |  SS1C1            - Sell direct OR both legs of connecting opt",
+      "SS1Y1*21  |  SS1Y1*1M12    - Round-trip sell",
+      "SS1Y1/Y2                   - Multi-segment sell",
+      "FXR/S1  |  FXR/S1-2        - Segment-specific Best Buy (rebook L-class)",
+      "FXX/S1  |  FXX/S1-2        - Segment-specific info pricing (USD)",
+      "FXP/S1  |  FXP/S1-2        - Segment-specific store TST (USD)",
+      "FXR/S1,3                   - Non-contiguous segment pricing",
+      "FXP  |  FXX  |  FXR        - Full itinerary pricing in USD",
+      "FXD  |  FXZ1  |  TQT       - Lowest fare display, select & view TSTs",
+      "NM1  |  AP  |  APE- | TKOK - Passenger, contact, ticketing elements",
+      "SR  |  OS  |  RM  |  RF    - SSR, OSI, Remark, Received From",
+      "ER  |  ET  |  RT  |  RT/   - End, Retrieve, Search by surname",
+      "RTDEMO12  |  XE2  |  XI    - Demo PNR, Cancel line / itinerary",
+      "IG  |  IR  |  CL           - Ignore / Ignore & Retrieve / Clear",
+      "DAN  |  DAC  |  DNA  |  JD - Encode/Decode city, airport, airline, office"
+    ], "HELP", 20);
+    cls = "out-cyan";
+  } else if (cmd === "MD") { out = renderPage(state.pager.page + 1); }
+  else if (cmd === "MU") { out = renderPage(state.pager.page - 1); }
+  else if (cmd === "JD") { out = "OFFICE ID : DEL1A0980\nAGENT SIGN: 9999AA/SU\nCURRENCY  : USD\nTIME ZONE : IST (UTC+05:30)"; cls = "out-cyan"; }
+  else if (cmd.startsWith("AN")) {
+    const parts = cmd.split("/");
+    const baseMatch = parts[0].match(/^AN(\d{2}[A-Z]{3})([A-Z]{3})([A-Z]{3})(?:\*(\d{2}[A-Z]{3}))?$/);
+    if (!baseMatch) { out = "FORMAT ERROR. EXAMPLE: AN10JANSEABZN OR AN10JANSEAJFK/AAA"; cls = "out-red"; }
+    else {
+      const dateOut = baseMatch[1], orig = baseMatch[2], dest = baseMatch[3], dateRet = baseMatch[4] || null;
+      let carrierFilters = [], cabinFilter = null, directOnly = false;
+      for (let i = 1; i < parts.length; i++) {
+        const tok = parts[i].trim();
+        if (tok === "FN") directOnly = true;
+        else if (/^K([FCWY])$/.test(tok)) cabinFilter = tok[1];
+        else if (/^A([A-Z0-9,]{2,})$/.test(tok)) carrierFilters = tok.slice(1).split(",").filter(Boolean);
+        else if (tok) { out = `INVALID FILTER /${tok}. USE /KC, /KF, /KW, /KY, /AAA, /AEK, OR /FN`; cls = "out-red"; }
+      }
+      if (!out) {
+        const outFlights = generateFlights(orig, dest, dateOut, carrierFilters, directOnly, cabinFilter, 1);
+        const retFlights = dateRet ? generateFlights(dest, orig, dateRet, carrierFilters, directOnly, cabinFilter, 21) : [];
+        state.lastAvailability = { out: outFlights, ret: retFlights, isRoundTrip: Boolean(dateRet), dateOut, dateRet, orig, dest, cabin: cabinFilter, carrier: carrierFilters };
+        out = formatAvailabilityPages(state.lastAvailability);
+      }
+    }
+  } else if (cmd.startsWith("SS")) {
+    out = handleSell(cmd);
+    cls = out.startsWith("INVALID") || out.startsWith("FORMAT") || out.startsWith("NO AVAIL") ? "out-red" : "out-default";
+  } else if (/^(FXP|FXX|FXR)(\/S[0-9,\-]+)?$/.test(cmd)) {
+    const res = handlePricingCommand(cmd);
+    out = res.out; cls = res.cls;
+  } else if (cmd.startsWith("NM")) {
+    const pax = cmd.slice(2).trim();
+    if (!pax.includes("/")) { out = "FORMAT ERROR. USE NM1SURNAME/FIRST MR"; cls = "out-red"; }
+    else { state.pnr.names.push(pax); out = formatPNR(); }
+  } else if (cmd.startsWith("APE-")) { state.pnr.emails.push(cmd.slice(4).trim()); out = formatPNR(); }
+  else if (cmd.startsWith("AP")) { state.pnr.contacts.push(cmd.slice(2).trim()); out = formatPNR(); }
+  else if (cmd === "TKOK" || cmd.startsWith("TKTL")) { state.pnr.tk = cmd === "TKOK" ? "OK19DEC/DEL1A0980" : "TL20DEC/DEL1A0980"; out = formatPNR(); }
+  else if (cmd.startsWith("SR")) { state.pnr.ssr.push(cmd.slice(2).trim()); out = formatPNR(); }
+  else if (cmd.startsWith("OS")) { state.pnr.osi.push(cmd.slice(2).trim()); out = formatPNR(); }
+  else if (cmd.startsWith("RM")) { state.pnr.remarks.push(cmd.slice(2).trim()); out = formatPNR(); }
+  else if (cmd.startsWith("RF")) { state.pnr.rf = cmd.slice(2).trim() || "AGENT"; out = "RECEIVED FROM " + state.pnr.rf; cls = "out-green"; }
+  else if (cmd === "ER" || cmd === "ET") {
+    if (!state.pnr.rf) { out = "NEED RECEIVED FROM (RF NAME)"; cls = "out-red"; }
+    else if (!state.pnr.names.length) { out = "NEED PASSENGER NAME (NM1SURNAME/FIRST)"; cls = "out-red"; }
+    else if (!state.pnr.segments.length) { out = "NEED ITINERARY SEGMENT (SS)"; cls = "out-red"; }
+    else if (!state.pnr.contacts.length) { out = "NEED CONTACT ELEMENT (AP)"; cls = "out-red"; }
+    else if (!state.pnr.tk) { out = "NEED TICKETING ELEMENT (TKOK/TKTL)"; cls = "out-red"; }
+    else {
+      if (!state.pnr.locator) {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let loc = ""; for (let i = 0; i < 6; i++) loc += chars[Math.floor(Math.random() * chars.length)];
+        state.pnr.locator = loc;
+      }
+      state.savedPNRs[state.pnr.locator] = JSON.parse(JSON.stringify(state.pnr));
+      updateBadges();
+      out = cmd === "ER" ? formatPNR() + `\n\n--- END OF TRANSACTION COMPLETE - ${state.pnr.locator} ---` : `END OF TRANSACTION COMPLETE - ${state.pnr.locator}`;
+      if (cmd === "ET") { state.pnr = createEmptyPNR(); updateBadges(); }
+      cls = "out-green";
+    }
+  } else if (cmd === "RT") { out = formatPNR(); }
+  else if (cmd.startsWith("RT/")) {
+    const q = cmd.slice(3).trim();
+    const matches = Object.values(state.savedPNRs).filter(p => p.locator === q || p.names.some(n => n.includes(q)));
+    if (!matches.length) { out = "NO MATCHING PNR FOUND FOR " + q; cls = "out-red"; }
+    else { state.pnr = JSON.parse(JSON.stringify(matches[0])); updateBadges(); out = formatPNR(); }
+  } else if (cmd.startsWith("RT") && cmd.length === 8) {
+    const loc = cmd.slice(2);
+    if (state.savedPNRs[loc]) { state.pnr = JSON.parse(JSON.stringify(state.savedPNRs[loc])); updateBadges(); out = formatPNR(); }
+    else { out = "CHECK RECORD LOCATOR: " + loc; cls = "out-red"; }
+  } else if (cmd === "FXD") {
+    const route = state.pnr.segments.length ? state.pnr.segments.map(s => s.route).join("-") : "SEA-BZN";
+    state.fxdOptions = [
+      { id: 1, carrier: "AS", total: 229, cls: "L", route },
+      { id: 2, carrier: "DL", total: 296, cls: "Y", route },
+      { id: 3, carrier: "AA", total: 345, cls: "M", route },
+      { id: 4, carrier: "DL", total: 829, cls: "C", route }
+    ];
+    out = setLinePager([
+      "FXD - LOWEST FARE ITINERARY DISPLAY (USD)",
+      "--------------------------------------------------",
+      "OPT  CXR  CLS  ROUTE            TOTAL (USD)",
+      ...state.fxdOptions.map(o => ` ${o.id}   ${o.carrier}    ${o.cls}    ${o.route.padEnd(15)}  USD ${o.total.toLocaleString("en-US")}.00`),
+      "", "USE FXZ<OPT> (E.G. FXZ1) TO SELECT FARE OPTION."
+    ], "FXD", 16);
+    cls = "out-amber";
+  } else if (cmd.startsWith("FXZ")) {
+    const idx = parseInt(cmd.slice(3), 10);
+    const opt = state.fxdOptions.find(o => o.id === idx);
+    if (!opt) { out = "NO FXD OPTION " + (cmd.slice(3) || "") + ". RUN FXD FIRST."; cls = "out-red"; }
+    else {
+      const base = Math.round(opt.total / 1.14);
+      const tstEntry = { id: "TST00001", segTag: "FXD", carrier: opt.carrier, base, tax: opt.total - base, total: opt.total, currency: "USD", fareBasis: opt.cls + "LOWUS" };
+      state.pnr.tst = tstEntry;
+      state.pnr.tsts = [tstEntry];
+      updateBadges();
+      out = `FXZ${idx} SELECTED: ${opt.carrier} ${opt.cls}-CLASS | TOTAL USD ${opt.total.toLocaleString("en-US")}.00\nTST UPDATED.`;
+      cls = "out-green";
+    }
+  } else if (cmd === "TQT") {
+    const list = (state.pnr.tsts && state.pnr.tsts.length) ? state.pnr.tsts : (state.pnr.tst ? [{ id: "TST00001", segTag: "ALL", carrier: state.pnr.segments[0]?.carrier || "XX", ...state.pnr.tst }] : []);
+    if (!list.length) { out = "NO TST RECORD EXISTS"; cls = "out-red"; }
+    else {
+      out = list.map(t =>
+        `${t.id}  DEL1A0980  AA/SU  [${t.segTag} | CXR:${t.carrier}]\nPAX  : ${state.pnr.names[0] || "1.ADT"}\nFARE : USD ${t.base.toLocaleString("en-US")}.00  |  TAX: USD ${t.tax.toLocaleString("en-US")}.00  |  TOTAL: USD ${t.total.toLocaleString("en-US")}.00  (${t.fareBasis})`
+      ).join("\n------------------------------------------------------------\n");
+      cls = "out-cyan";
+    }
+  } else if (cmd.startsWith("XE")) {
+    const num = parseInt(cmd.slice(2), 10);
+    const segIdx = state.pnr.segments.findIndex(s => s._line === num);
+    if (segIdx >= 0) { state.pnr.segments.splice(segIdx, 1); out = formatPNR(); }
+    else if (num >= 1 && num <= state.pnr.segments.length) { state.pnr.segments.splice(num - 1, 1); out = formatPNR(); }
+    else { out = "INVALID LINE NUMBER FOR XE"; cls = "out-red"; }
+  } else if (cmd === "XI") { state.pnr.segments = []; state.pnr.tst = null; state.pnr.tsts = []; updateBadges(); out = "ITINERARY CANCELLED."; cls = "out-amber"; }
+  else if (cmd === "IG") { state.pnr = createEmptyPNR(); updateBadges(); out = "IGNORED"; cls = "out-amber"; }
+  else if (cmd === "IR") {
+    if (state.pnr.locator && state.savedPNRs[state.pnr.locator]) { state.pnr = JSON.parse(JSON.stringify(state.savedPNRs[state.pnr.locator])); out = formatPNR(); }
+    else { state.pnr = createEmptyPNR(); out = "IGNORED - NO SAVED PNR"; }
+    updateBadges();
+  } else if (cmd.startsWith("DAN")) {
+    const q = cmd.slice(3).trim();
+    const hits = Object.entries(AIRPORTS).filter(([code, name]) => name.includes(q) || code === q);
+    out = hits.length ? hits.map(([c, n]) => `A ${c}  ${n}`).join("\n") : "NO MATCHING CITY/AIRPORT FOR " + q;
+    cls = hits.length ? "out-cyan" : "out-red";
+  } else if (cmd.startsWith("DAC")) {
+    const q = cmd.slice(3).trim();
+    out = AIRPORTS[q] ? `A ${q}  ${AIRPORTS[q]}` : "INVALID CODE: " + q;
+    cls = AIRPORTS[q] ? "out-cyan" : "out-red";
+  } else if (cmd.startsWith("DNA")) {
+    const q = cmd.slice(3).trim();
+    out = AIRLINES[q] ? `${q}  ${AIRLINES[q]}` : "INVALID AIRLINE CODE: " + q;
+    cls = AIRLINES[q] ? "out-cyan" : "out-red";
+  } else { out = "INVALID ENTRY - TYPE HELP FOR SUPPORTED COMMANDS"; cls = "out-red"; }
+
+  printOutput(cmd, out, cls);
+}
+
+function runCommand(cmd) {
+  const input = document.getElementById("cmdInput");
+  input.value = cmd;
+  handleCommand(cmd);
+  state.history.push(cmd);
+  state.histIdx = state.history.length;
+  input.value = "";
+  input.focus();
+}
+
+function handleSubmit(e) {
+  e.preventDefault();
+  const input = document.getElementById("cmdInput");
+  const val = input.value.trim();
+  if (!val) return;
+  state.history.push(val.toUpperCase());
+  state.histIdx = state.history.length;
+  handleCommand(val);
+  input.value = "";
+}
+
+document.getElementById("cmdInput").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowUp") {
+    e.preventDefault();
+    if (state.histIdx > 0) {
+      state.histIdx--;
+      e.target.value = state.history[state.histIdx];
+    }
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    if (state.histIdx < state.history.length - 1) {
+      state.histIdx++;
+      e.target.value = state.history[state.histIdx];
+    } else {
+      state.histIdx = state.history.length;
+      e.target.value = "";
+    }
+  }
+});
+
+// Minimal Welcome Banner
+printOutput(null,
+`AMADEUS GDS CRYPTIC TERMINAL SIMULATOR [DEL1A0980 / USD]
+TYPE HELP FOR SUPPORTED COMMANDS.`, "out-cyan");
+</script>
+</body>
+</html>
